@@ -56,8 +56,9 @@ pub use error::{codes, ConfigError, Error, ToolError, TransportError};
 pub use params::*;
 pub use results::*;
 
-/// The HTTP client crate this one runs on; [`ClientBuilder::http_client`]
-/// takes a `reqwest::Client` of this version.
+/// The HTTP client crate this one runs on;
+/// [`ClientBuilder::http_client_builder`] takes a `reqwest::ClientBuilder`
+/// of this version.
 pub use reqwest;
 
 /// The version of this crate.

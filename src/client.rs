@@ -72,7 +72,7 @@ pub struct ClientBuilder {
     user_agent: Option<String>,
     source_context: Option<String>,
     max_response_bytes: u64,
-    http_client: Option<reqwest::Client>,
+    http_client_builder: Option<reqwest::ClientBuilder>,
 }
 
 impl fmt::Debug for ClientBuilder {
@@ -84,7 +84,10 @@ impl fmt::Debug for ClientBuilder {
             .field("user_agent", &self.user_agent)
             .field("source_context", &self.source_context)
             .field("max_response_bytes", &self.max_response_bytes)
-            .field("http_client", &self.http_client.as_ref().map(|_| "yours"))
+            .field(
+                "http_client_builder",
+                &self.http_client_builder.as_ref().map(|_| "yours"),
+            )
             .finish()
     }
 }
@@ -106,7 +109,7 @@ impl Default for ClientBuilder {
             user_agent: Some(DEFAULT_USER_AGENT.to_string()),
             source_context: Some(DEFAULT_SOURCE_CONTEXT.to_string()),
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
-            http_client: None,
+            http_client_builder: None,
         }
     }
 }
@@ -157,16 +160,18 @@ impl ClientBuilder {
         self
     }
 
-    /// Sends through your own reqwest client, for a proxy or your own TLS
-    /// roots. Its redirect policy MUST be `reqwest::redirect::Policy::none()`:
-    /// that cannot be checked on a `reqwest::Client`, and a client that
-    /// follows redirects could send the key header to another address. Any
-    /// 3xx that reaches this crate is still an error. Its cookie store and
-    /// default headers apply. The timeout of this builder still bounds each
-    /// call. Without this, the crate builds its own client with redirects
-    /// off, no cookie store and the connect timeout set to the timeout.
-    pub fn http_client(mut self, http_client: reqwest::Client) -> Self {
-        self.http_client = Some(http_client);
+    /// Sends through a reqwest client built from your own
+    /// `reqwest::ClientBuilder`, for a proxy or your own TLS roots. `build()`
+    /// turns redirects off on it (`reqwest::redirect::Policy::none()`) and
+    /// sets its connect timeout to the timeout of this builder, after your
+    /// settings, so they cannot be overridden: the key header never follows
+    /// a redirect, and any 3xx is an error. Your other settings (proxy, TLS
+    /// roots, default headers, a cookie store if you enabled one) apply. The
+    /// timeout of this builder still bounds each whole call. Without this,
+    /// the crate builds its own client with redirects off, no cookie store
+    /// and the connect timeout set to the timeout.
+    pub fn http_client_builder(mut self, http_client_builder: reqwest::ClientBuilder) -> Self {
+        self.http_client_builder = Some(http_client_builder);
         self
     }
 
@@ -206,14 +211,13 @@ impl ClientBuilder {
         if self.max_response_bytes == 0 {
             return Err(ConfigError::config("the response size cap must be more than zero").into());
         }
-        let http = match self.http_client {
-            Some(http) => http,
-            None => reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(self.timeout)
-                .build()
-                .map_err(|_| ConfigError::config("the HTTP client could not be built"))?,
-        };
+        let http = self
+            .http_client_builder
+            .unwrap_or_default()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(self.timeout)
+            .build()
+            .map_err(|_| ConfigError::config("the HTTP client could not be built"))?;
         Ok(Client {
             inner: Arc::new(Inner {
                 base_url: self.base_url,

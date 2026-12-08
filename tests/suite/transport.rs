@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use obo_travel::{codes, Client, GetHotelDetailsParams};
 
 use crate::mock::{canned, tool_answer, MockServer, Mode};
-use crate::{client, client_with_key, client_with_timeout, transport_error};
+use crate::{client, client_with_key, client_with_timeout, transport_error, KEY};
 
 fn details() -> GetHotelDetailsParams {
     GetHotelDetailsParams::new("h_example_001")
@@ -139,20 +139,47 @@ async fn dropping_the_future_ends_the_request() {
     }
 }
 
+/// A builder of yours whose redirect policy would follow: the crate turns
+/// redirects off on it, so the key never reaches the redirect target.
+async fn assert_your_builder_never_follows(http: obo_travel::reqwest::ClientBuilder) {
+    let target = MockServer::start().await;
+    let mock = MockServer::with_mode(Mode::Redirect(target.url.clone())).await;
+    let c = Client::builder()
+        .base_url(&mock.url)
+        .api_key(KEY)
+        .http_client_builder(http)
+        .build()
+        .unwrap();
+    let e = transport_error(c.get_hotel_details(&details()).await);
+    assert_eq!((e.code(), e.status()), (codes::REDIRECT, Some(302)));
+    assert_eq!(mock.only_request().header("x-obo-key"), Some(KEY));
+    assert_eq!(target.count(), 0, "the redirect target was asked");
+}
+
 #[tokio::test]
-async fn the_timeout_bounds_a_call_on_your_own_http_client_too() {
+async fn your_builder_set_to_follow_redirects_still_does_not() {
+    assert_your_builder_never_follows(
+        obo_travel::reqwest::Client::builder()
+            .redirect(obo_travel::reqwest::redirect::Policy::limited(10)),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_plain_builder_of_yours_does_not_follow_redirects() {
+    assert_your_builder_never_follows(obo_travel::reqwest::Client::builder()).await;
+}
+
+#[tokio::test]
+async fn the_timeout_bounds_a_call_on_your_own_builder_too() {
     let mock = MockServer::with_mode(Mode::Stall).await;
     let mut headers = obo_travel::reqwest::header::HeaderMap::new();
     headers.insert("x-test", "yes".parse().unwrap());
-    let http = obo_travel::reqwest::Client::builder()
-        .redirect(obo_travel::reqwest::redirect::Policy::none())
-        .default_headers(headers)
-        .build()
-        .unwrap();
+    let http = obo_travel::reqwest::Client::builder().default_headers(headers);
     let c = Client::builder()
         .base_url(&mock.url)
         .timeout(Duration::from_millis(500))
-        .http_client(http)
+        .http_client_builder(http)
         .build()
         .unwrap();
     let started = Instant::now();

@@ -69,7 +69,7 @@ let client = obo_travel::Client::builder()
     .api_key(my_key)                       // optional personal key, sent as X-OBO-Key
     .timeout(Duration::from_secs(30))      // the default; bounds the whole call
     .source_context(Some("github-rust"))   // sent by get_booking_link; None sends none
-    // base_url, user_agent, max_response_bytes (default 8 MB) and http_client too
+    // base_url, user_agent, max_response_bytes (default 8 MB) and http_client_builder too
     .build()?;
 ```
 
@@ -91,7 +91,7 @@ The crate runs on [reqwest](https://docs.rs/reqwest) 0.12 with rustls and the bu
 
 The timeout bounds the whole call, from sending the request to the last byte of the answer: a server that sends its headers and then stalls, or sends one byte at a time, still ends at the timeout. Dropping the future (for example in `tokio::select!` or `tokio::time::timeout`) ends the call and closes its connection.
 
-`ClientBuilder::http_client(reqwest::Client)` sends through your own reqwest client, for a proxy or your own TLS roots. **Its redirect policy must be `reqwest::redirect::Policy::none()`.** That cannot be checked on a `reqwest::Client`, and a client that follows redirects could send the key header to another address. Any 3xx that reaches this crate is still an error. Your client's cookie store and default headers apply; the timeout of the builder still bounds each call. Without `http_client`, the crate builds its own client with redirects off, no cookie store and the connect timeout set to the timeout. reqwest is a public dependency and is re-exported as `obo_travel::reqwest`, so you can build that client with the same version.
+`ClientBuilder::http_client_builder(reqwest::ClientBuilder)` sends through a client built from your own reqwest builder, for a proxy or your own TLS roots. The crate turns redirects off on that builder (`reqwest::redirect::Policy::none()`) and sets its connect timeout to the timeout, after your settings, so a redirect policy of yours cannot carry the key header to another address; any 3xx is an error. Your other settings (proxy, TLS roots, default headers, a cookie store if you enabled one) apply, and the timeout of the builder still bounds each whole call. Without `http_client_builder`, the crate builds its own client with redirects off, no cookie store and the connect timeout set to the timeout. reqwest is a public dependency and is re-exported as `obo_travel::reqwest`, so you can make that builder with the same version.
 
 ## Errors and limits
 

@@ -13,7 +13,8 @@ publish = false
 name = "obo_travel"
 
 [dependencies]
-# Public dependency: `ClientBuilder::http_client` takes a `reqwest::Client`,
+# Public dependency: `ClientBuilder::http_client_builder` takes a
+# `reqwest::ClientBuilder`,
 # so reqwest is re-exported as `obo_travel::reqwest`.
 reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1.0.229", features = ["derive"] }
