@@ -121,7 +121,8 @@ impl ClientBuilder {
     /// The optional personal key, sent as the `X-OBO-Key` header. An empty
     /// key counts as none. `build()` refuses it over plain http to a host
     /// other than localhost, 127.0.0.1 or ::1, and when it holds anything
-    /// but visible ASCII characters (such as a line break at its end).
+    /// but printable ASCII characters without spaces (such as a space or a
+    /// line break at its end).
     pub fn api_key(mut self, api_key: impl Into<String>) -> Self {
         let key = api_key.into();
         self.api_key = if key.is_empty() { None } else { Some(key) };
@@ -178,9 +179,9 @@ impl ClientBuilder {
                 "the base URL must be an http or https URL with a host",
             ))?;
         if let Some(key) = &self.api_key {
-            if !visible_ascii(key) {
+            if !key.bytes().all(|b| (b'!'..=b'~').contains(&b)) {
                 return Err(ConfigError::config(
-                    "the API key may hold only visible ASCII characters (is there a line break at its end?)",
+                    "the API key may hold only printable ASCII characters without spaces (is there a space or a line break at its end?)",
                 )
                 .into());
             }
@@ -192,7 +193,7 @@ impl ClientBuilder {
             }
         }
         if let Some(agent) = &self.user_agent {
-            if !visible_ascii(agent) {
+            if !agent.bytes().all(|b| (b' '..=b'~').contains(&b)) {
                 return Err(ConfigError::config(
                     "the user agent may hold only visible ASCII characters",
                 )
@@ -227,10 +228,6 @@ impl ClientBuilder {
             }),
         })
     }
-}
-
-fn visible_ascii(text: &str) -> bool {
-    text.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
 
 /// localhost, 127.0.0.1 or ::1 (the URL parser writes IPv6 hosts in brackets).
@@ -735,14 +732,15 @@ impl Client {
             Some(Value::Object(map)) => map,
             _ => &empty,
         };
-        let code = text_of(error, "code").unwrap_or(codes::UNKNOWN_ERROR);
+        let sent_code = text_of(error, "code").unwrap_or(codes::UNKNOWN_ERROR);
+        let code = self.hide(sent_code);
         let details = self.hidden_object(error.get("details"));
         let message = text_of(error, "message").unwrap_or("the tool returned an error");
         ToolError(Box::new(Info {
             retryable: error
                 .get("retryable")
                 .and_then(Value::as_bool)
-                .unwrap_or_else(|| codes::is_retryable(code)),
+                .unwrap_or_else(|| codes::is_retryable(sent_code)),
             suggested_action: error
                 .get("suggested_action")
                 .and_then(Value::as_str)
@@ -752,8 +750,8 @@ impl Client {
                 .and_then(seconds_from_json)
                 .or(retry_after_header),
             details,
-            correlation_id,
-            ..Info::new(code, self.hide(message))
+            correlation_id: correlation_id.map(|id| self.hide(&id)),
+            ..Info::new(&code, self.hide(message))
         }))
     }
 

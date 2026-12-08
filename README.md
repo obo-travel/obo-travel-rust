@@ -141,7 +141,7 @@ The client never calls again by itself and never waits. When an error is retryab
 
 ## The personal key
 
-The key is optional. It is taken only from `ClientBuilder::api_key`, kept in a private field that cannot be read back, and sent as the `X-OBO-Key` header, marked sensitive. `Debug` of the builder and the client shows only `api_key: "set"` or `api_key: "none"`. No error contains it: network failures get a fixed text with the kind of failure (such as `NETWORK_ERROR: could not reach the server (connect)`) and keep no underlying error, and a server message, suggested action or detail that repeats the key shows `[hidden]` instead. `build()` returns `Error::Config` when the base URL is plain http to anything other than localhost, 127.0.0.1 or ::1, and when the key holds anything but visible ASCII characters (such as a line break left at its end); the message never repeats the key. Redirects are never followed, so the header is never sent to another address. The library never reads a key from a file or the environment.
+The key is optional. It is taken only from `ClientBuilder::api_key`, kept in a private field that cannot be read back, and sent as the `X-OBO-Key` header, marked sensitive. `Debug` of the builder and the client shows only `api_key: "set"` or `api_key: "none"`. No error contains it: network failures get a fixed text with the kind of failure (such as `NETWORK_ERROR: could not reach the server (connect)`) and keep no underlying error, and a server error code, message, suggested action, detail or correlation id that repeats the key shows `[hidden]` instead. `build()` returns `Error::Config` when the base URL is plain http to anything other than localhost, 127.0.0.1 or ::1, and when the key holds anything but printable ASCII characters without spaces (such as a space or a line break left at its end); the message never repeats the key. Redirects are never followed, so the header is never sent to another address. The library never reads a key from a file or the environment.
 
 ## What this does not do
 
@@ -157,7 +157,7 @@ The official Rust images are all you need:
 docker run --rm -v "$PWD":/w -w /w rust:1.85 bash -c 'rustup component add clippy rustfmt && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked && cargo build --examples --locked'
 ```
 
-CI runs the same steps in the `rust:1.85` and `rust:1.90` images. Dependency versions are pinned exactly in `Cargo.toml` and locked in the committed `Cargo.lock`, which resolves for Rust 1.85.
+CI runs the same steps in the `rust:1.85` and `rust:1.90` images. `Cargo.toml` asks for reqwest 0.12.28, serde 1.0.229 and serde_json 1.0.157 or newer within the same major version, so the crate fits beside the versions your other dependencies need. The committed `Cargo.lock`, which resolves for Rust 1.85, keeps our own builds exact when used with `--locked`.
 
 The tests start a mock MCP server on 127.0.0.1, written by hand on a Tokio `TcpListener`, that answers from invented fixtures in `tests/fixtures`; they never reach the real server. `examples/live_search.rs` makes one real live price search: `cargo build --examples` compiles it, and it is run by hand only.
 

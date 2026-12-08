@@ -21,6 +21,23 @@ fn assert_no_key_in(e: &Error) {
     );
 }
 
+fn assert_no_key_in_accessors(
+    code: &str,
+    message: &str,
+    suggested_action: Option<&str>,
+    details: &serde_json::Map<String, serde_json::Value>,
+    correlation_id: Option<&str>,
+) {
+    assert_no_key("code()", code);
+    assert_no_key("message()", message);
+    assert_no_key("suggested_action()", suggested_action.unwrap_or(""));
+    assert_no_key(
+        "details()",
+        &serde_json::Value::Object(details.clone()).to_string(),
+    );
+    assert_no_key("correlation_id()", correlation_id.unwrap_or(""));
+}
+
 fn config_error(result: Result<Client, Error>) -> obo_travel::ConfigError {
     match result {
         Err(Error::Config(e)) => e,
@@ -100,6 +117,9 @@ fn a_key_or_user_agent_with_a_control_character_is_refused() {
         format!("{KEY}\t"),
         format!("{KEY}\u{7f}"),
         format!("{KEY}\u{e9}"),
+        format!(" {KEY}"),
+        format!("{KEY} "),
+        " ".to_string(),
     ] {
         let result = Client::builder()
             .base_url("https://example.com/mcp")
@@ -108,7 +128,7 @@ fn a_key_or_user_agent_with_a_control_character_is_refused() {
         let e = config_error(result.clone());
         assert_eq!(
             e.to_string(),
-            "INVALID_CONFIG: the API key may hold only visible ASCII characters (is there a line break at its end?)"
+            "INVALID_CONFIG: the API key may hold only printable ASCII characters without spaces (is there a space or a line break at its end?)"
         );
         assert_no_key_in(&result.unwrap_err());
     }
@@ -121,6 +141,34 @@ fn a_key_or_user_agent_with_a_control_character_is_refused() {
         e.message(),
         "the user agent may hold only visible ASCII characters"
     );
+}
+
+#[tokio::test]
+async fn a_key_with_a_space_is_refused_and_nothing_is_sent() {
+    let mock = MockServer::start().await;
+    for bad in [format!(" {KEY}"), format!("{KEY} "), " ".to_string()] {
+        let result = Client::builder().base_url(&mock.url).api_key(bad).build();
+        let e = config_error(result.clone());
+        assert_eq!(
+            e.message(),
+            "the API key may hold only printable ASCII characters without spaces (is there a space or a line break at its end?)"
+        );
+        assert_no_key_in(&result.unwrap_err());
+    }
+    assert_eq!(mock.count(), 0);
+
+    Client::builder()
+        .base_url(&mock.url)
+        .api_key(KEY)
+        .user_agent(Some("my tool/1.0 (test)"))
+        .build()
+        .unwrap()
+        .ping()
+        .await
+        .unwrap();
+    let request = mock.only_request();
+    assert_eq!(request.header("User-Agent"), Some("my tool/1.0 (test)"));
+    assert_eq!(request.header("X-OBO-Key"), Some(KEY));
 }
 
 #[test]
@@ -201,7 +249,7 @@ async fn no_error_shows_the_key() {
 #[tokio::test]
 async fn a_server_that_echoes_the_key_does_not_leak_it() {
     let body = format!(
-        r#"{{"jsonrpc":"2.0","id":1,"result":{{"structuredContent":{{"error":{{"code":"INVALID_INPUT","message":"bad key {KEY}","suggested_action":"drop {KEY}","details":{{"key":"{KEY}","list":["x {KEY} y"]}}}}}},"isError":true}}}}"#
+        r#"{{"jsonrpc":"2.0","id":1,"result":{{"_meta":{{"correlation_id":"c-{KEY}"}},"structuredContent":{{"error":{{"code":"E_{KEY}","message":"bad key {KEY}","suggested_action":"drop {KEY}","details":{{"key":"{KEY}","list":["x {KEY} y"]}}}}}},"isError":true}}}}"#
     );
     let mock = MockServer::canned(200, &body).await;
     let result = client_with_key(&mock.url)
@@ -209,18 +257,35 @@ async fn a_server_that_echoes_the_key_does_not_leak_it() {
         .await;
     assert_no_key_in(result.as_ref().unwrap_err());
     let e = tool_error(result);
+    assert_no_key_in_accessors(
+        e.code(),
+        e.message(),
+        e.suggested_action(),
+        e.details(),
+        e.correlation_id(),
+    );
+    assert_eq!(e.code(), "E_[hidden]");
+    assert_eq!(e.correlation_id(), Some("c-[hidden]"));
     assert_eq!(e.message(), "bad key [hidden]");
     assert_eq!(e.suggested_action(), Some("drop [hidden]"));
     assert_eq!(e.details()["key"], "[hidden]");
     assert_eq!(e.details()["list"][0], "x [hidden] y");
 
     let rpc = format!(
-        r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":-32602,"message":"bad key {KEY}","data":{{"echo":"{KEY}"}}}}}}"#
+        r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":-32602,"message":"bad key {KEY}","data":{{"code":"E_{KEY}","echo":"{KEY}","suggested_action":"drop {KEY}"}}}}}}"#
     );
     let mock = MockServer::canned(200, &rpc).await;
     let result = client_with_key(&mock.url).ping().await;
     assert_no_key_in(result.as_ref().unwrap_err());
     let e = transport_error(result);
+    assert_no_key_in_accessors(
+        e.code(),
+        e.message(),
+        e.suggested_action(),
+        e.details(),
+        e.correlation_id(),
+    );
+    assert_eq!(e.code(), "E_[hidden]");
     assert_eq!(e.message(), "bad key [hidden]");
     assert_eq!(e.details()["echo"], "[hidden]");
 
@@ -229,4 +294,12 @@ async fn a_server_that_echoes_the_key_does_not_leak_it() {
     let mock = MockServer::with_mode(canned(400, &http, &[], None)).await;
     let result = client_with_key(&mock.url).ping().await;
     assert_no_key_in(result.as_ref().unwrap_err());
+    let e = transport_error(result);
+    assert_no_key_in_accessors(
+        e.code(),
+        e.message(),
+        e.suggested_action(),
+        e.details(),
+        e.correlation_id(),
+    );
 }

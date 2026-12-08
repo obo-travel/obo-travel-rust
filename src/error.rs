@@ -6,8 +6,9 @@
 //!
 //! No error text contains the personal key: network failures get a fixed
 //! text with the kind of failure (timeout, connect, request) and keep no
-//! underlying error, and a server message that repeats the key shows
-//! `[hidden]` in its place.
+//! underlying error, and a server error code, message, suggested action,
+//! detail or correlation id that repeats the key shows `[hidden]` in its
+//! place.
 
 use std::fmt;
 use std::time::Duration;
