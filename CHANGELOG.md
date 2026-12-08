@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- `Client`, built with `Client::builder()`: one `async fn` for each of the 14 public search tools of the MCP server, each taking a params struct, plus `call_tool`, `list_tools`, `initialize` and `ping`.
+- Result structs with `Option` fields. Unknown fields are ignored, missing ones are `None`, a field whose JSON type changes is `None` instead of failing the call, and every result keeps the structured answer in `raw`. `lenient::field` gives your own serde types the same tolerance.
+- Errors as `Error` with `Tool`, `Transport` and `Config`, carrying `code`, `is_retryable` and `retry_after`; the codes are constants in `codes`. Nothing retries or waits.
+- Optional personal key sent in `X-OBO-Key`: refused over plain http to a remote host and with control characters, never shown by `Debug` or in an error text.
+- Redirects are never followed, answers are capped at 8 MB, and the timeout bounds the whole call including the body. Built on reqwest 0.12 with rustls, no OpenSSL.
+- `examples/quickstart.rs` (run by a test against the mock) and `examples/live_search.rs` (compiled, run by hand only).
+- A test suite that runs against an in-repo mock server.

@@ -1,0 +1,24 @@
+[package]
+name = "obo-travel"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "A client for the OBO Travel public MCP server: read only hotel search."
+repository = "https://github.com/obo-travel/obo-travel-rust"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "obo_travel"
+
+[dependencies]
+# Public dependency: `ClientBuilder::http_client` takes a `reqwest::Client`,
+# so reqwest is re-exported as `obo_travel::reqwest`.
+reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+# Public dependency: results keep the raw answer as `serde_json::Value`.
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
