@@ -49,7 +49,7 @@ fn required_files_exist() {
     }
     let license = read("LICENSE");
     assert!(license.starts_with("MIT License"));
-    assert!(license.contains("Copyright (c) 2026 One Booking Online"));
+    assert!(license.contains("Copyright (c) 2026 OneBookingOnline.com"));
     let manifest = read("Cargo.toml");
     assert!(manifest.contains("publish = false"));
     assert!(manifest.contains("default-features = false"));
